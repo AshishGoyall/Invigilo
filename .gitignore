@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Environment variables (keep .env.example)
+.env
+.env.*
+!.env.example
+server/.env
+
+# Production build output
+client/dist/
+dist/
+build/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Legacy Java archive (keep local only)
+exasecure-main/

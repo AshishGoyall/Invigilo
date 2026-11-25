@@ -1,0 +1,11 @@
+{
+  "name": "exasecure-mern",
+  "version": "2.0.0",
+  "description": "ExaSecure Modern MERN Examination Platform",
+  "scripts": {
+    "server": "cd server && npm start",
+    "server:dev": "cd server && npm run dev",
+    "client": "cd client && npm run dev",
+    "seed": "cd server && npm run seed"
+  }
+}
