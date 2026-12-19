@@ -11,9 +11,6 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Connect to Database
-connectDB();
-
 // Middlewares
 app.use(cors({
   origin: '*',
@@ -40,7 +37,17 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: err.message || 'Internal Server Error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`[ExaSecure Server] Running on port ${PORT}`);
-  console.log(`[ExaSecure Server] Healthcheck: http://localhost:${PORT}/health`);
-});
+const startServer = async () => {
+  try {
+    await connectDB();
+    app.listen(PORT, () => {
+      console.log(`[ExaSecure Server] Running on port ${PORT}`);
+      console.log(`[ExaSecure Server] Healthcheck: http://localhost:${PORT}/health`);
+    });
+  } catch (error) {
+    console.error('[ExaSecure Server] Startup aborted: could not connect to MongoDB.');
+    process.exit(1);
+  }
+};
+
+startServer();

@@ -14,8 +14,10 @@ export const connectDB = async () => {
       serverSelectionTimeoutMS: 5000
     });
     console.log(`[Database] MongoDB Connected: ${conn.connection.host}`);
+    return conn;
   } catch (error) {
     console.error(`[Database Error] ${error.message}`);
     console.error(`[Database Help] If using MongoDB Atlas, verify your IP is whitelisted under Network Access: https://cloud.mongodb.com`);
+    throw error;
   }
 };
