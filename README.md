@@ -4,7 +4,7 @@ ExaSecure has been transformed from its legacy desktop architecture (JavaFX + Co
 
 ---
 
-## 🚀 Key Improvements & Preserved Features
+##  Key Improvements & Preserved Features
 
 | Feature Area | Legacy (JavaFX / Desktop) | Modern MERN Stack (Web) |
 | :--- | :--- | :--- |
@@ -16,7 +16,7 @@ ExaSecure has been transformed from its legacy desktop architecture (JavaFX + Co
 
 ---
 
-## 🛠️ Project Structure
+##  Project Structure
 
 ```
 AccessMap/
@@ -61,7 +61,7 @@ AccessMap/
 
 ---
 
-## ⚡ Quick Start
+##  Quick Start
 
 ### 1. Prerequisites
 * **Node.js** (v18 or higher)
@@ -94,7 +94,7 @@ npm run dev
 
 ---
 
-## 🔑 Demo Accounts
+##  Demo Accounts
 
 Use the **One-Click Quick Fill** buttons on the login page or enter manually:
 
@@ -106,7 +106,7 @@ Use the **One-Click Quick Fill** buttons on the login page or enter manually:
 
 ---
 
-## 🛡️ Proctoring & Anti-Cheat Specifications
+##  Proctoring & Anti-Cheat Specifications
 
 1. **Focus Loss & Tab-Switch Detection**:
    * Uses HTML5 `document.visibilityState` and `window.onblur`.
