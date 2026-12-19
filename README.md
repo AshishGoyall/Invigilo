@@ -19,7 +19,7 @@ ExaSecure has been transformed from its legacy desktop architecture (JavaFX + Co
 ##  Project Structure
 
 ```
-AccessMap/
+Invigilo/
 ├── server/                          # Node.js + Express + Mongoose Backend
 │   ├── src/
 │   │   ├── config/                  # Database connection (MongoDB)
