@@ -1,7 +1,7 @@
 import { Exam } from '../models/Exam.js';
 import { Question } from '../models/Question.js';
 import { ExamAttempt } from '../models/ExamAttempt.js';
-import { ProctorEvent } from '../models/ProctorEvent.js';
+import { ProctorEvent, syncAttemptWithProctorEvents } from '../models/ProctorEvent.js';
 import { isAnswerCorrect, gradeAttempt } from '../utils/grading.js';
 
 // List all active exams available for students
@@ -279,9 +279,6 @@ export const submitExam = async (req, res) => {
     if (!attempt) {
       return res.status(404).json({ message: 'Exam attempt not found' });
     }
-    if (attempt.status !== 'ACTIVE') {
-      return res.status(400).json({ message: 'Exam attempt has already been submitted' });
-    }
 
     if (attempt.status === 'SUBMITTED' && attempt.score !== null) {
       return res.json({
@@ -343,9 +340,6 @@ export const recordEvent = async (req, res) => {
     if (!attempt) {
       return res.status(404).json({ message: 'Exam attempt not found' });
     }
-    if (attempt.status !== 'ACTIVE') {
-      return res.status(400).json({ message: 'Exam attempt has already been submitted' });
-    }
 
     // Check for existing event with same clientEventId
     const existing = await ProctorEvent.findOne({ attemptId, clientEventId });
@@ -368,53 +362,80 @@ export const recordEvent = async (req, res) => {
       return res.status(400).json({ message: 'Cannot record incident on finalized attempt' });
     }
 
-    const newViolationCount = attempt.focusLostCount + 1;
-    const isNowFlagged = attempt.isFlagged || newViolationCount >= 3;
-    let newAttemptStatus = attempt.status;
+    // Atomically increment focusLostCount only while attempt is ACTIVE
+    const updatedAttempt = await ExamAttempt.findOneAndUpdate(
+      { _id: attemptId, studentId: req.user._id, status: 'ACTIVE' },
+      { $inc: { focusLostCount: 1 } },
+      { new: true }
+    );
 
-    attempt.focusLostCount = newViolationCount;
-    attempt.isFlagged = isNowFlagged;
-    if (isNowFlagged) {
-      attempt.proctoringStatus = 'FLAGGED';
+    if (!updatedAttempt) {
+      return res.status(400).json({ message: 'Cannot record incident on finalized attempt' });
     }
+
+    const newViolationCount = updatedAttempt.focusLostCount;
+    const isNowFlagged = updatedAttempt.isFlagged || newViolationCount >= 3;
+    let newAttemptStatus = updatedAttempt.status;
+
+    updatedAttempt.isFlagged = isNowFlagged;
+    updatedAttempt.proctoringStatus = isNowFlagged ? 'FLAGGED' : 'CLEAN';
 
     // Strike 3: Auto-submit and lock exam
     if (newViolationCount >= 3) {
       newAttemptStatus = 'SUBMITTED';
-      attempt.status = 'SUBMITTED';
-      attempt.endTime = new Date();
+      updatedAttempt.status = 'SUBMITTED';
+      updatedAttempt.endTime = updatedAttempt.endTime || new Date();
 
-      const questions = await Question.find({ examId: attempt.examId, isActive: true });
+      const questions = await Question.find({ examId: updatedAttempt.examId, isActive: true });
       const answersMap = {};
-      attempt.answers.forEach(a => {
+      updatedAttempt.answers.forEach(a => {
         answersMap[a.questionId.toString()] = a.selectedOptions;
       });
-      attempt.score = gradeAttempt(questions, answersMap);
+      updatedAttempt.score = gradeAttempt(questions, answersMap);
     }
 
-    await attempt.save();
+    await updatedAttempt.save();
 
-    // Create ProctorEvent record with atomic screenshot data
-    const event = new ProctorEvent({
-      attemptId,
-      studentId: req.user._id,
-      eventType,
-      clientEventId,
-      recordedAt: new Date(),
-      resultViolationCount: newViolationCount,
-      resultFlagged: isNowFlagged,
-      resultAttemptStatus: newAttemptStatus,
-      screenshotData: screenshotData || null,
-      evidenceType: evidenceType || 'SCREENSHOT'
-    });
-    await event.save();
+    // Create ProctorEvent record with exact snapshot from updatedAttempt
+    try {
+      const event = new ProctorEvent({
+        attemptId,
+        studentId: req.user._id,
+        eventType,
+        clientEventId,
+        recordedAt: new Date(),
+        resultViolationCount: updatedAttempt.focusLostCount,
+        resultFlagged: updatedAttempt.isFlagged,
+        resultAttemptStatus: updatedAttempt.status,
+        screenshotData: screenshotData || null,
+        evidenceType: evidenceType || 'SCREENSHOT'
+      });
+      await event.save();
 
-    res.json({
-      eventId: event._id,
-      violationCount: newViolationCount,
-      isFlagged: isNowFlagged,
-      attemptStatus: newAttemptStatus
-    });
+      return res.json({
+        eventId: event._id,
+        violationCount: event.resultViolationCount,
+        isFlagged: event.resultFlagged,
+        attemptStatus: event.resultAttemptStatus
+      });
+    } catch (saveError) {
+      // Reconcile ExamAttempt with persisted ProctorEvents if event save failed
+      await syncAttemptWithProctorEvents(attemptId);
+
+      // Handle concurrent duplicate clientEventId idempotently
+      if (saveError.code === 11000) {
+        const concurrentExisting = await ProctorEvent.findOne({ attemptId, clientEventId });
+        if (concurrentExisting) {
+          return res.json({
+            eventId: concurrentExisting._id,
+            violationCount: concurrentExisting.resultViolationCount,
+            isFlagged: concurrentExisting.resultFlagged,
+            attemptStatus: concurrentExisting.resultAttemptStatus
+          });
+        }
+      }
+      throw saveError;
+    }
   } catch (error) {
     console.error('recordEvent error:', error);
     res.status(500).json({ message: 'Error recording proctor incident' });
