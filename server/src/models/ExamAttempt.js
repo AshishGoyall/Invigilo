@@ -68,4 +68,6 @@ const examAttemptSchema = new mongoose.Schema({
   answers: [studentAnswerSchema]
 }, { timestamps: true });
 
+examAttemptSchema.index({ examId: 1, studentId: 1 }, { unique: true });
+
 export const ExamAttempt = mongoose.model('ExamAttempt', examAttemptSchema);

@@ -36,6 +36,7 @@ export default function StudentDashboard() {
   };
 
   const handleStartClick = (exam) => {
+    if (exam.hasSubmittedAttempt) return;
     setSelectedExam(exam);
     setRulesModalOpen(true);
   };
@@ -116,8 +117,20 @@ export default function StudentDashboard() {
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                        {exam.hasActiveAttempt ? 'Attempt in Progress' : 'Ready'}
+                      <span
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${
+                          exam.hasSubmittedAttempt
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : exam.hasActiveAttempt
+                              ? 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                              : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20'
+                        }`}
+                      >
+                        {exam.hasSubmittedAttempt
+                          ? 'Completed'
+                          : exam.hasActiveAttempt
+                            ? 'Attempt in Progress'
+                            : 'Ready'}
                       </span>
                       <span className="text-xs text-slate-400 flex items-center space-x-1">
                         <Clock className="w-3.5 h-3.5" />
@@ -137,14 +150,26 @@ export default function StudentDashboard() {
 
                   <button
                     onClick={() => handleStartClick(exam)}
+                    disabled={exam.hasSubmittedAttempt}
                     className={`w-full py-2.5 px-4 rounded-xl font-semibold flex items-center justify-center space-x-2 transition ${
-                      exam.hasActiveAttempt
-                        ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-600/30'
-                        : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30'
+                      exam.hasSubmittedAttempt
+                        ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed'
+                        : exam.hasActiveAttempt
+                          ? 'bg-amber-600 hover:bg-amber-500 text-white shadow-lg shadow-amber-600/30'
+                          : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-lg shadow-indigo-600/30'
                     }`}
                   >
-                    <Play className="w-4 h-4 fill-current" />
-                    <span>{exam.hasActiveAttempt ? 'Resume Exam' : 'Start Exam'}</span>
+                    {exam.hasSubmittedAttempt ? (
+                      <>
+                        <CheckCircle className="w-4 h-4" />
+                        <span>Already Attempted</span>
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-4 h-4 fill-current" />
+                        <span>{exam.hasActiveAttempt ? 'Resume Exam' : 'Start Exam'}</span>
+                      </>
+                    )}
                   </button>
                 </div>
               ))}

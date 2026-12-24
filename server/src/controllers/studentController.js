@@ -12,19 +12,22 @@ export const listAvailableExams = async (req, res) => {
     // Attach question count and active attempt status if any
     const enhancedExams = await Promise.all(exams.map(async (exam) => {
       const questionCount = await Question.countDocuments({ examId: exam._id, isActive: true });
-      const activeAttempt = await ExamAttempt.findOne({
+      const attempt = await ExamAttempt.findOne({
         examId: exam._id,
-        studentId: req.user._id,
-        status: 'ACTIVE'
-      });
+        studentId: req.user._id
+      }).sort({ createdAt: -1 });
+
+      const hasActiveAttempt = attempt?.status === 'ACTIVE';
+      const hasSubmittedAttempt = attempt?.status === 'SUBMITTED';
 
       return {
         id: exam._id,
         title: exam.title,
         durationMinutes: exam.durationMinutes,
         questionCount,
-        hasActiveAttempt: !!activeAttempt,
-        activeAttemptId: activeAttempt ? activeAttempt._id : null,
+        hasActiveAttempt,
+        hasSubmittedAttempt,
+        activeAttemptId: hasActiveAttempt ? attempt._id : null,
         createdAt: exam.createdAt
       };
     }));
@@ -82,18 +85,23 @@ export const startOrResumeExam = async (req, res) => {
       return res.status(404).json({ message: 'Exam not found or inactive' });
     }
 
-    // Check for existing active attempt
+    // Check for any existing attempt (each student can only attempt each exam once)
     let attempt = await ExamAttempt.findOne({
       examId,
-      studentId: req.user._id,
-      status: 'ACTIVE'
-    });
+      studentId: req.user._id
+    }).sort({ createdAt: -1 });
 
     const now = new Date();
     const timeLimitMs = exam.durationMinutes * 60 * 1000;
 
     if (attempt) {
-      // Check if expired
+      if (attempt.status === 'SUBMITTED') {
+        return res.status(403).json({
+          message: 'You have already attempted this exam. Only one attempt is allowed per student.'
+        });
+      }
+
+      // Check if active attempt is expired
       const elapsed = now.getTime() - new Date(attempt.startTime).getTime();
       if (elapsed > timeLimitMs) {
         // Auto-finalize expired attempt
@@ -143,6 +151,11 @@ export const startOrResumeExam = async (req, res) => {
       status: attempt.status
     });
   } catch (error) {
+    if (error.code === 11000) {
+      return res.status(403).json({
+        message: 'You have already attempted this exam. Only one attempt is allowed per student.'
+      });
+    }
     console.error('startOrResumeExam error:', error);
     res.status(500).json({ message: 'Error starting exam' });
   }
@@ -155,6 +168,9 @@ export const getAttemptQuestions = async (req, res) => {
     const attempt = await ExamAttempt.findOne({ _id: attemptId, studentId: req.user._id });
     if (!attempt) {
       return res.status(404).json({ message: 'Exam attempt not found' });
+    }
+    if (attempt.status !== 'ACTIVE') {
+      return res.status(400).json({ message: 'Exam attempt has already been submitted' });
     }
 
     const questions = await Question.find({ examId: attempt.examId, isActive: true })
@@ -187,6 +203,9 @@ export const getAttemptAnswers = async (req, res) => {
     if (!attempt) {
       return res.status(404).json({ message: 'Exam attempt not found' });
     }
+    if (attempt.status !== 'ACTIVE') {
+      return res.status(400).json({ message: 'Exam attempt has already been submitted' });
+    }
 
     const answersMap = {};
     attempt.answers.forEach(a => {
@@ -209,6 +228,9 @@ export const saveAnswer = async (req, res) => {
     const attempt = await ExamAttempt.findOne({ _id: attemptId, studentId: req.user._id });
     if (!attempt) {
       return res.status(404).json({ message: 'Exam attempt not found' });
+    }
+    if (attempt.status !== 'ACTIVE') {
+      return res.status(400).json({ message: 'Exam attempt has already been submitted' });
     }
 
     if (attempt.status !== 'ACTIVE') {
@@ -256,6 +278,9 @@ export const submitExam = async (req, res) => {
     const attempt = await ExamAttempt.findOne({ _id: attemptId, studentId: req.user._id });
     if (!attempt) {
       return res.status(404).json({ message: 'Exam attempt not found' });
+    }
+    if (attempt.status !== 'ACTIVE') {
+      return res.status(400).json({ message: 'Exam attempt has already been submitted' });
     }
 
     if (attempt.status === 'SUBMITTED' && attempt.score !== null) {
@@ -317,6 +342,9 @@ export const recordEvent = async (req, res) => {
     const attempt = await ExamAttempt.findOne({ _id: attemptId, studentId: req.user._id });
     if (!attempt) {
       return res.status(404).json({ message: 'Exam attempt not found' });
+    }
+    if (attempt.status !== 'ACTIVE') {
+      return res.status(400).json({ message: 'Exam attempt has already been submitted' });
     }
 
     // Check for existing event with same clientEventId
